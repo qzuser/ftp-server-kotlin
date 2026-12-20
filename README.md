@@ -12,6 +12,34 @@
 - **开机自启动**：写入 HKCU Run 键，指向用户实际双击的原始 EXE（单文件释放到临时目录也不会失效）
 - **局域网开放**：监听 0.0.0.0，总览页列出所有网卡的 FTP/Web 地址，本机地址每 10 秒自动刷新
 
+## 快速开始
+
+1. 从 Releases 下载单文件 `FTP管理器-SaltUI.exe`，双击运行。
+2. 程序启动即自动开启服务并监听 `80` 端口（FTP 与 Web 共用）。
+3. 浏览器打开 `http://<本机内网IP>:80/` 直接进入文件界面；未登录默认使用 Everyone 公共权限。
+4. FTP 客户端连接 `ftp://<本机内网IP>:80`，可用匿名账号（只读）或在界面里创建的用户。
+5. 关闭窗口会隐藏到右下角系统托盘，服务继续运行；双击托盘图标恢复，右键“退出”才真正关闭。
+
+局域网地址可以从程序“总览”页复制（会列出所有网卡的 FTP/Web 地址）。首次使用建议在“用户与目录”里确认 Everyone 的共享目录与权限。
+
+## 目录结构
+
+```
+src/main/kotlin/com/ftpmgr/
+  Main.kt / AppState.kt      应用入口与全局状态
+  FtpServer.kt               FTP 协议服务
+  WebServer.kt               HTTP Web 文件中心
+  GatewayServer.kt           单端口协议识别网关
+  NativeTray.kt / Tray.kt    系统托盘（原生 Unicode / AWT 备用）
+  AutoStart.kt               开机自启动
+  ConfigStore.kt / Model.kt  配置持久化与数据模型
+  ui/                        SaltUI 界面各页面
+src/main/resources/
+  web/index.html             Web 文件中心前端
+  app-icon.png / .ico        应用图标
+package-exe.ps1              单文件 EXE 打包脚本
+```
+
 ## 构建与运行
 
 ```powershell
