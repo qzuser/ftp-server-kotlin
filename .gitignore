@@ -1,0 +1,25 @@
+# 构建产物
+build/
+.gradle/
+.kotlin/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# 打包 EXE / 大文件（保留 gradle wrapper jar）
+*.exe
+*.zip
+*.7z
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+
+# 系统
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 运行诊断
+ftp_native_tray_diag.txt
+ftp_tray_diag.txt

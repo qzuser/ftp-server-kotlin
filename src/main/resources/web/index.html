@@ -1,0 +1,489 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FTP 管理器 · Web 文件中心</title>
+<style>
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; font-family: "Segoe UI", "Microsoft YaHei", system-ui, -apple-system, sans-serif; background: #eef1f7; color: #1f2937; font-size: 16px; }
+  a { color: #2f6bff; text-decoration: none; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; border: 0; cursor: pointer;
+    border-radius: 10px; padding: 11px 18px; font-size: 15px; background: #e7ebf3; color: #1f2937; }
+  .btn:hover { background: #dce3ef; }
+  .btn.primary { background: #2f6bff; color: #fff; }
+  .btn.primary:hover { background: #2459e0; }
+  .btn.small { padding: 8px 13px; font-size: 14px; border-radius: 8px; }
+  .btn.danger { background: #fde8e8; color: #c81e1e; }
+  .btn.block { width: 100%; padding: 13px; font-size: 16px; }
+  .err { color: #c81e1e; font-size: 15px; min-height: 20px; margin: 5px 0 7px; }
+  header { display: flex; align-items: center; gap: 14px; padding: 16px 24px; background: #1f2937; color: #fff; }
+  header .logo { font-weight: 700; font-size: 20px; }
+  header .sub { color: #9ca3af; font-size: 14px; }
+  header .sp { flex: 1; }
+  header .who { font-size: 15px; color: #d1d5db; }
+  header .btn { background: rgba(255,255,255,.12); color: #fff; }
+  header .btn:hover { background: rgba(255,255,255,.2); }
+  main { max-width: 1200px; margin: 0 auto; padding: 22px; }
+  .card { background: #fff; border-radius: 14px; box-shadow: 0 8px 28px rgba(31, 41, 55, .07); overflow: hidden; }
+  .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 18px; border-bottom: 1px solid #eef0f4; }
+  .crumb { flex: 1; min-width: 200px; font-size: 16px; word-break: break-all; font-weight: 600; }
+  .crumb .sep { color: #9ca3af; }
+  .drop { margin: 12px 16px; padding: 12px 14px; border: 1px dashed #b9c4d8; border-radius: 10px; color: #6b7280; font-size: 14px; text-align: center; }
+  .drop.over { border-color: #2f6bff; background: #f0f5ff; color: #2f6bff; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 13px 16px; font-size: 15px; border-bottom: 1px solid #f0f2f6; }
+  th { color: #6b7280; font-weight: 700; background: #fafbfd; font-size: 15px; }
+  td.acts { white-space: nowrap; }
+  td.acts .btn { margin-right: 5px; }
+  .ic { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px;
+    margin-right: 12px; border-radius: 9px; vertical-align: middle; flex: none; }
+  .ic svg { width: 20px; height: 20px; display: block; }
+  .ic.dir { background: #eaf1ff; color: #3b6fe0; }
+  .ic.image { background: #e8f6ee; color: #1f9d55; }
+  .ic.video { background: #f1ebfb; color: #7a52d6; }
+  .ic.audio { background: #fff1e6; color: #e07b2c; }
+  .ic.archive { background: #fdeaea; color: #d64545; }
+  .ic.code { background: #e5f4f7; color: #0e8fa8; }
+  .ic.doc { background: #eaf0fe; color: #3b6fe0; }
+  .ic.other { background: #eef1f5; color: #7b8794; }
+  .name { cursor: pointer; }
+  .name:hover { color: #2f6bff; text-decoration: underline; }
+  .empty { padding: 40px; text-align: center; color: #9ca3af; font-size: 16px; }
+  .toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); background: #1f2937; color: #fff;
+    padding: 12px 20px; border-radius: 999px; font-size: 15px; box-shadow: 0 8px 24px rgba(0,0,0,.25); max-width: 90vw; z-index: 40; }
+  .toast.err { background: #c81e1e; }
+  .mask { position: fixed; inset: 0; background: rgba(15, 23, 42, .5); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 20; }
+  .login-card { width: 100%; max-width: 420px; background: #fff; border-radius: 16px; padding: 28px; box-shadow: 0 18px 50px rgba(31, 41, 55, .25); }
+  .login-card h2 { margin: 0 0 5px; font-size: 22px; }
+  .login-card p { margin: 0 0 18px; color: #6b7280; font-size: 15px; }
+  .login-card input { width: 100%; padding: 13px 14px; margin-bottom: 11px; border: 1px solid #d5dbe7; border-radius: 9px; font-size: 16px; outline: none; }
+  .login-card input:focus { border-color: #2f6bff; box-shadow: 0 0 0 3px rgba(47, 107, 255, .15); }
+  /* 预览弹窗 */
+  .preview-card { width: 100%; max-width: 900px; max-height: 88vh; background: #fff; border-radius: 16px; box-shadow: 0 18px 50px rgba(31,41,55,.3); display: flex; flex-direction: column; overflow: hidden; }
+  .preview-head { display: flex; align-items: center; gap: 12px; padding: 16px 20px; border-bottom: 1px solid #eef0f4; }
+  .preview-head .title { flex: 1; font-size: 18px; font-weight: 700; word-break: break-all; }
+  .preview-head .meta { color: #6b7280; font-size: 13px; }
+  .preview-body { padding: 18px 20px; overflow: auto; flex: 1; font-size: 16px; }
+  .preview-body pre { margin: 0; font-family: Consolas, "Microsoft YaHei", monospace; font-size: 15px; line-height: 1.6; white-space: pre-wrap; word-break: break-all; }
+  .preview-body img { max-width: 100%; max-height: 70vh; display: block; margin: 0 auto; }
+  @media (max-width: 640px) { th:nth-child(3), td:nth-child(3) { display: none; } main { padding: 12px; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="logo">FTP 管理器 · Web 文件中心</div>
+    <div class="sub" id="path"></div>
+    <div class="sp"></div>
+    <div class="who">当前用户：<span id="who"></span></div>
+    <button id="btn-login" class="btn small" type="button" hidden>登录</button>
+    <button id="btn-logout" class="btn small" type="button" hidden>退出</button>
+  </header>
+  <main>
+    <div class="card">
+      <div class="toolbar">
+        <div class="crumb" id="crumb"></div>
+        <input id="file-input" type="file" multiple hidden>
+        <button id="btn-upload" class="btn primary" type="button">上传文件</button>
+        <button id="btn-mkdir" class="btn" type="button">新建文件夹</button>
+        <button id="btn-refresh" class="btn" type="button">刷新</button>
+      </div>
+      <div id="drop" class="drop">把文件拖到这里上传到当前目录（点击文件名可预览内容）</div>
+      <table>
+        <thead><tr><th>名称</th><th>大小</th><th>修改时间</th><th>操作</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <div id="empty" class="empty" hidden>当前目录为空</div>
+    </div>
+  </main>
+</div>
+
+<div id="login-modal" class="mask" hidden>
+  <form id="login-form" class="login-card" autocomplete="on">
+    <h2>登录</h2>
+    <p>未登录时默认使用 Everyone 公共权限；登录后可使用账号自己的目录与权限。</p>
+    <input id="login-user" name="username" placeholder="用户名" autocomplete="username" required>
+    <input id="login-pass" name="password" type="password" placeholder="密码（匿名可留空）" autocomplete="current-password">
+    <div id="login-err" class="err"></div>
+    <button class="btn primary block" type="submit">登录</button>
+    <button id="login-anon" class="btn block" type="button" style="margin-top:8px">以 anonymous 登录</button>
+    <button id="login-cancel" class="btn block" type="button" style="margin-top:8px">取消</button>
+  </form>
+</div>
+
+<div id="preview-modal" class="mask" hidden>
+  <div class="preview-card">
+    <div class="preview-head">
+      <div>
+        <div class="title" id="preview-title"></div>
+        <div class="meta" id="preview-meta"></div>
+      </div>
+      <div class="sp" style="flex:1"></div>
+      <button id="preview-download" class="btn small" type="button">下载</button>
+      <button id="preview-close" class="btn small" type="button">关闭</button>
+    </div>
+    <div class="preview-body" id="preview-body"></div>
+  </div>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+
+<script>
+(function () {
+  'use strict';
+  var state = { path: '/', perms: '', entries: [], user: '', guest: true, previewPath: '' };
+  var toastTimer = null;
+
+  function el(id) { return document.getElementById(id); }
+
+  function toast(msg, isErr) {
+    var t = el('toast');
+    t.textContent = msg;
+    t.className = 'toast' + (isErr ? ' err' : '');
+    t.hidden = false;
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.hidden = true; }, isErr ? 4000 : 2200);
+  }
+
+  function openLogin() {
+    el('login-err').textContent = '';
+    el('login-modal').hidden = false;
+    el('login-user').focus();
+  }
+  function closeLogin() { el('login-modal').hidden = true; }
+
+  async function api(url, opts) {
+    var r = await fetch(url, Object.assign({ credentials: 'same-origin' }, opts || {}));
+    var ct = r.headers.get('content-type') || '';
+    var data = ct.indexOf('json') >= 0 ? await r.json() : await r.text();
+    if (!r.ok) {
+      var err = new Error((data && data.error) || ('HTTP ' + r.status));
+      err.status = r.status;
+      err.login = !!(data && data.login) || r.status === 401;
+      throw err;
+    }
+    return data;
+  }
+
+  function fmtSize(n) {
+    if (n === null || n === undefined) return '-';
+    var v = Number(n);
+    var units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
+    for (var i = 0; i < units.length; i++) {
+      if (v < 1024 || i === units.length - 1) return (i === 0 ? v : v.toFixed(1)) + ' ' + units[i];
+      v = v / 1024;
+    }
+    return String(n);
+  }
+
+  function fmtTime(ms) {
+    if (!ms) return '-';
+    var d = new Date(Number(ms));
+    function p(x) { return x < 10 ? '0' + x : '' + x; }
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+  }
+
+  // 首帧直接用服务端预渲染数据，消除刷新时的空壳闪烁
+  function applyMe(me) {
+    state.user = me.user || '';
+    state.guest = !!me.guest;
+    if (state.guest) {
+      el('who').textContent = 'Everyone（未登录）';
+      el('btn-login').hidden = false;
+      el('btn-logout').hidden = true;
+    } else {
+      el('who').textContent = me.user;
+      el('btn-login').hidden = true;
+      el('btn-logout').hidden = false;
+    }
+  }
+
+  async function boot(force) {
+    var boot = window.__BOOT__;
+    if (!force && boot && boot.me && boot.list) {
+      applyMe(boot.me);
+      applyList(boot.list);
+      return;   // 首帧已完整，不再发请求，避免闪烁与卡顿
+    }
+    // 兜底：没有预渲染数据时才走异步
+    var meReq = api('/api/me').catch(function () { return null; });
+    var listReq = api('/api/list?path=%2F').catch(function () { return null; });
+    var me = await meReq;
+    applyMe(me || { guest: true, user: '' });
+    var data = await listReq;
+    if (data) applyList(data);
+  }
+
+  async function doLogin(user, pass) {
+    try {
+      await api('/api/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ user: user, password: pass })
+      });
+      closeLogin();
+      window.__BOOT__ = null;
+      await boot(true);
+    } catch (e) {
+      el('login-err').textContent = e.message;
+    }
+  }
+
+  function applyList(data) {
+    state.path = data.path;
+    state.perms = data.perms || '';
+    state.entries = data.entries || [];
+    renderCrumb();
+    renderRows();
+  }
+
+  async function load(path) {
+    try {
+      var data = await api('/api/list?path=' + encodeURIComponent(path));
+      applyList(data);
+    } catch (e) {
+      toast(e.message, true);
+    }
+  }
+
+  function renderCrumb() {
+    var box = el('crumb');
+    box.innerHTML = '';
+    var parts = state.path.split('/').filter(Boolean);
+    function add(label, path) {
+      var a = document.createElement('a');
+      a.textContent = label;
+      a.href = '#';
+      a.onclick = function (ev) { ev.preventDefault(); load(path); };
+      box.appendChild(a);
+    }
+    add('根目录', '/');
+    var acc = '';
+    parts.forEach(function (p) {
+      acc = acc + '/' + p;
+      var sep = document.createElement('span');
+      sep.className = 'sep';
+      sep.textContent = ' / ';
+      box.appendChild(sep);
+      add(p, acc);
+    });
+    el('path').textContent = state.path;
+    el('btn-mkdir').style.display = (state.path !== '/' && state.perms.indexOf('m') >= 0) ? '' : 'none';
+    el('btn-upload').style.display = (state.path !== '/' && state.perms.indexOf('w') >= 0) ? '' : 'none';
+    el('drop').style.display = (state.path !== '/' && state.perms.indexOf('w') >= 0) ? '' : 'none';
+  }
+
+  function btn(label, fn, cls) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn small' + (cls ? ' ' + cls : '');
+    b.textContent = label;
+    b.onclick = fn;
+    return b;
+  }
+
+  // 白色矢量图标（24x24 viewBox），比文字更直观
+  var ICONS = {
+    dir: '<path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/>',
+    image: '<rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="8.5" cy="9" r="1.7"/><path d="M4 17l5-5 3.5 3.5L16 13l4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
+    video: '<rect x="3" y="5" width="18" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 9l6 3-6 3z"/>',
+    audio: '<path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
+    archive: '<path d="M4 5h16l-1.5 14.5h-13z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><rect x="9" y="3" width="6" height="3" rx="1"/><path d="M10 11h4" stroke="currentColor" stroke-width="1.8"/>',
+    code: '<path d="M9 7l-5 5 5 5M15 7l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+    doc: '<path d="M6 3h8l5 5v13H6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M14 3v5h5M9 13h7M9 17h7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
+    other: '<path d="M7 3h7l5 5v13H7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M14 3v5h5" stroke="currentColor" stroke-width="1.6"/>'
+  };
+
+  // 按文件类型返回直观的图形图标
+  function fileIcon(e) {
+    var ic = document.createElement('span');
+    var cls = 'other';
+    if (e.dir) cls = 'dir';
+    else {
+      var ext = (e.name.indexOf('.') >= 0 ? e.name.substring(e.name.lastIndexOf('.') + 1) : '').toLowerCase();
+      if (['png','jpg','jpeg','gif','webp','bmp','svg','ico','tif','tiff'].indexOf(ext) >= 0) cls='image';
+      else if (['mp4','mkv','avi','mov','wmv','flv','webm','m4v','ts'].indexOf(ext) >= 0) cls='video';
+      else if (['mp3','wav','flac','aac','ogg','m4a','wma'].indexOf(ext) >= 0) cls='audio';
+      else if (['zip','rar','7z','tar','gz','bz2','xz','iso'].indexOf(ext) >= 0) cls='archive';
+      else if (['kt','java','py','js','ts','html','htm','css','json','xml','yml','yaml','c','cpp','h','cs','go','rs','sh','sql','gradle','bat','ps1'].indexOf(ext) >= 0) cls='code';
+      else if (['txt','md','log','doc','docx','pdf','xls','xlsx','ppt','pptx','csv'].indexOf(ext) >= 0) cls='doc';
+    }
+    ic.className = 'ic ' + cls;
+    ic.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg">' + (ICONS[cls] || ICONS.other) + '</svg>';
+    return ic;
+  }
+
+  function renderRows() {
+    var tb = el('rows');
+    tb.innerHTML = '';
+    el('empty').hidden = state.entries.length > 0;
+    var perms = state.perms || '';
+    state.entries.forEach(function (e) {
+      var tr = document.createElement('tr');
+      var full = (state.path === '/' ? '' : state.path) + '/' + e.name;
+
+      var tdName = document.createElement('td');
+      tdName.appendChild(fileIcon(e));
+      var nm = document.createElement('span');
+      nm.className = 'name';
+      nm.textContent = e.name;
+      nm.onclick = function () { if (e.dir) load(full); else preview(full); };
+      tdName.appendChild(nm);
+      tr.appendChild(tdName);
+
+      var tdSize = document.createElement('td');
+      tdSize.textContent = e.dir ? '-' : fmtSize(e.size);
+      tr.appendChild(tdSize);
+
+      var tdTime = document.createElement('td');
+      tdTime.textContent = fmtTime(e.mtime);
+      tr.appendChild(tdTime);
+
+      var tdAct = document.createElement('td');
+      tdAct.className = 'acts';
+      if (!e.dir && perms.indexOf('r') >= 0) tdAct.appendChild(btn('预览', function () { preview(full); }));
+      if (!e.dir && perms.indexOf('r') >= 0) tdAct.appendChild(btn('下载', function () { download(full); }));
+      if (perms.indexOf('f') >= 0) tdAct.appendChild(btn('改名', function () { renameEntry(full, e.name); }));
+      if (perms.indexOf('d') >= 0) tdAct.appendChild(btn('删除', function () { delEntry(full, e.name); }, 'danger'));
+      tr.appendChild(tdAct);
+
+      tb.appendChild(tr);
+    });
+  }
+
+  function download(path) {
+    var a = document.createElement('a');
+    a.href = '/api/download?path=' + encodeURIComponent(path);
+    a.download = '';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+
+  async function preview(path) {
+    state.previewPath = path;
+    el('preview-title').textContent = path.substring(path.lastIndexOf('/') + 1);
+    el('preview-meta').textContent = '正在加载…';
+    el('preview-body').innerHTML = '';
+    el('preview-modal').hidden = false;
+    try {
+      var data = await api('/api/preview?path=' + encodeURIComponent(path));
+      el('preview-meta').textContent = fmtSize(data.size) + (data.mime ? ' · ' + data.mime : '');
+      var body = el('preview-body');
+      if (data.mime && data.mime.indexOf('image/') === 0 && data.data) {
+        var img = document.createElement('img');
+        img.src = data.data;
+        img.alt = el('preview-title').textContent;
+        body.appendChild(img);
+      } else {
+        var pre = document.createElement('pre');
+        pre.textContent = data.text != null ? data.text : '';
+        body.appendChild(pre);
+      }
+    } catch (e) {
+      el('preview-meta').textContent = '';
+      el('preview-body').innerHTML = '<div style="color:#c81e1e;font-size:15px">' + escapeHtml(e.message) + '</div>';
+    }
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  async function uploadFiles(files) {
+    if (!files || !files.length) return;
+    if (state.path === '/' || state.perms.indexOf('w') < 0) { toast('当前目录没有上传权限', true); return; }
+    var okCount = 0;
+    for (var i = 0; i < files.length; i++) {
+      var f = files[i];
+      toast('正在上传 ' + f.name + ' …');
+      try {
+        var url = '/api/upload?path=' + encodeURIComponent(state.path) + '&name=' + encodeURIComponent(f.name);
+        await api(url, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: f });
+        okCount++;
+      } catch (e) {
+        toast('上传失败：' + f.name + '（' + e.message + '）', true);
+      }
+    }
+    if (okCount > 0) toast('已上传 ' + okCount + ' 个文件');
+    load(state.path);
+  }
+
+  async function mkdir() {
+    var n = prompt('新文件夹名称');
+    if (!n) return;
+    n = n.trim();
+    if (!n) return;
+    try {
+      await api('/api/mkdir?path=' + encodeURIComponent(state.path + '/' + n), { method: 'POST' });
+      load(state.path);
+    } catch (e) { toast(e.message, true); }
+  }
+
+  async function renameEntry(full, oldName) {
+    var nn = prompt('新名称', oldName);
+    if (!nn || nn === oldName) return;
+    nn = nn.trim();
+    if (!nn) return;
+    var idx = full.lastIndexOf('/');
+    var target = full.substring(0, idx + 1) + nn;
+    try {
+      await api('/api/rename?from=' + encodeURIComponent(full) + '&to=' + encodeURIComponent(target), { method: 'POST' });
+      load(state.path);
+    } catch (e) { toast(e.message, true); }
+  }
+
+  async function delEntry(full, name) {
+    if (!confirm('确定删除 ' + name + ' 吗？')) return;
+    try {
+      await api('/api/delete?path=' + encodeURIComponent(full), { method: 'POST' });
+      toast('已删除 ' + name);
+      load(state.path);
+    } catch (e) { toast(e.message, true); }
+  }
+
+  el('login-form').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    doLogin(el('login-user').value.trim(), el('login-pass').value);
+  });
+  el('login-anon').addEventListener('click', function () { doLogin('anonymous', ''); });
+  el('login-cancel').addEventListener('click', closeLogin);
+  el('login-modal').addEventListener('click', function (ev) { if (ev.target === el('login-modal')) closeLogin(); });
+  el('btn-login').addEventListener('click', openLogin);
+  el('btn-logout').addEventListener('click', async function () {
+    try { await api('/api/logout', { method: 'POST' }); } catch (e) {}
+    window.__BOOT__ = null;
+    await boot(true);
+  });
+  el('preview-close').addEventListener('click', function () { el('preview-modal').hidden = true; });
+  el('preview-modal').addEventListener('click', function (ev) { if (ev.target === el('preview-modal')) el('preview-modal').hidden = true; });
+  el('preview-download').addEventListener('click', function () { if (state.previewPath) download(state.previewPath); });
+  el('btn-upload').addEventListener('click', function () { el('file-input').click(); });
+  el('file-input').addEventListener('change', function (ev) {
+    uploadFiles(ev.target.files);
+    ev.target.value = '';
+  });
+  el('btn-mkdir').addEventListener('click', mkdir);
+  el('btn-refresh').addEventListener('click', function () { load(state.path); });
+
+  var drop = el('drop');
+  ['dragenter', 'dragover'].forEach(function (evName) {
+    drop.addEventListener(evName, function (ev) { ev.preventDefault(); drop.classList.add('over'); });
+  });
+  ['dragleave', 'drop'].forEach(function (evName) {
+    drop.addEventListener(evName, function (ev) { ev.preventDefault(); drop.classList.remove('over'); });
+  });
+  drop.addEventListener('drop', function (ev) {
+    if (ev.dataTransfer && ev.dataTransfer.files) uploadFiles(ev.dataTransfer.files);
+  });
+
+  boot();
+})();
+</script>
+</body>
+</html>
