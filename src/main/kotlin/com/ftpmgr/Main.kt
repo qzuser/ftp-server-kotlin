@@ -77,9 +77,6 @@ fun main() {
                     )
                 }
 
-                androidx.compose.runtime.DisposableEffect(Unit) {
-                    onDispose { NativeTray.remove() }
-                }
                 AppRoot(state)
                 DesktopCaptionBar {}
                 com.moriafly.salt.ui.window.CaptionBarHitTest()

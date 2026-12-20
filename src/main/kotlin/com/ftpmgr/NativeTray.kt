@@ -3,6 +3,7 @@ package com.ftpmgr
 import com.sun.jna.Callback
 import com.sun.jna.Native
 import com.sun.jna.Pointer
+import com.sun.jna.ptr.PointerByReference
 import com.sun.jna.Structure
 import com.sun.jna.WString
 import com.sun.jna.win32.StdCallLibrary
@@ -33,18 +34,28 @@ object NativeTray {
     private const val IMAGE_ICON = 1
     private const val LR_LOADFROMFILE = 0x0008
 
-    /** 从内嵌 ico 资源加载自定义托盘图标；失败回退系统默认图标 */
+    /** 从内嵌 ico 资源加载自定义托盘图标；多重兜底，保证不出现空白图标 */
     private fun loadIcon(): Pointer {
         try {
             val stream = NativeTray::class.java.getResourceAsStream("/app-icon.ico") ?: return fallbackIcon()
             val tmp = java.io.File.createTempFile("ftp-tray-icon", ".ico")
             tmp.deleteOnExit()
             stream.use { inp -> java.io.FileOutputStream(tmp).use { out -> inp.copyTo(out) } }
-            val h = u32.LoadImageW(null, WString(tmp.absolutePath), IMAGE_ICON, 16, 16, LR_LOADFROMFILE)
-            if (h != null) return h
+            // 首选：ExtractIconEx 专门从 .ico 文件提取图标，最可靠
+            val small = PointerByReference()
+            val big = PointerByReference()
+            val n = s32.ExtractIconExW(WString(tmp.absolutePath), 0, big, small, 1)
+            if (n > 0) {
+                val h = small.value ?: big.value
+                if (h != null) return h
+            }
+            // 备选：LoadImageW 指定 32x32（ico 内含该尺寸）
+            val h2 = u32.LoadImageW(null, WString(tmp.absolutePath), IMAGE_ICON, 32, 32, LR_LOADFROMFILE)
+            if (h2 != null) return h2
         } catch (_: Exception) {}
         return fallbackIcon()
     }
+
 
     private fun fallbackIcon(): Pointer = u32.LoadIconW(null, Pointer(IDI_APPLICATION.toLong()))
 
@@ -71,6 +82,8 @@ object NativeTray {
 
     private interface S32 : StdCallLibrary {
         fun Shell_NotifyIconW(dwMessage: Int, lpdata: NOTIFYICONDATAW): Boolean
+        fun ExtractIconExW(lpszFile: WString, nIconIndex: Int, phiconLarge: PointerByReference?,
+            phiconSmall: PointerByReference?, nIcons: Int): Int
     }
 
     private interface K32 : StdCallLibrary {
@@ -225,7 +238,6 @@ object NativeTray {
                 }
             } catch (e: Throwable) {
                 lastError = "${e.javaClass.simpleName}: ${e.message}"
-                
             } finally {
                 installed.set(false)
             }
