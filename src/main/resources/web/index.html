@@ -71,6 +71,21 @@
   .preview-body { padding: 18px 20px; overflow: auto; flex: 1; font-size: 16px; }
   .preview-body pre { margin: 0; font-family: Consolas, "Microsoft YaHei", monospace; font-size: 15px; line-height: 1.6; white-space: pre-wrap; word-break: break-all; }
   .preview-body img { max-width: 100%; max-height: 70vh; display: block; margin: 0 auto; }
+  /* 新建/编辑文件弹窗 */
+  .editor-card { width: 100%; max-width: 860px; max-height: 88vh; background: #fff; border-radius: 16px;
+    box-shadow: 0 18px 50px rgba(31,41,55,.3); display: flex; flex-direction: column; overflow: hidden; }
+  .editor-head { display: flex; align-items: center; gap: 12px; padding: 16px 20px; border-bottom: 1px solid #eef0f4; }
+  .editor-head .title { flex: 1; font-size: 18px; font-weight: 700; word-break: break-all; }
+  .editor-body { padding: 16px 20px; overflow: auto; flex: 1; }
+  .editor-body input { width: 100%; padding: 12px 14px; margin-bottom: 12px; border: 1px solid #d5dbe7;
+    border-radius: 9px; font-size: 16px; outline: none; }
+  .editor-body input:focus { border-color: #2f6bff; box-shadow: 0 0 0 3px rgba(47,107,255,.15); }
+  .editor-body textarea { width: 100%; min-height: 320px; padding: 12px 14px; border: 1px solid #d5dbe7;
+    border-radius: 9px; font-size: 15px; line-height: 1.6; outline: none; resize: vertical;
+    font-family: Consolas, "Microsoft YaHei", monospace; }
+  .editor-body textarea:focus { border-color: #2f6bff; box-shadow: 0 0 0 3px rgba(47,107,255,.15); }
+  .editor-foot { display: flex; justify-content: flex-end; gap: 10px; padding: 14px 20px; border-top: 1px solid #eef0f4; }
+  .hint-inline { color: #6b7280; font-size: 13px; margin: -6px 0 12px; }
   @media (max-width: 640px) { th:nth-child(3), td:nth-child(3) { display: none; } main { padding: 12px; } }
 </style>
 </head>
@@ -90,6 +105,7 @@
         <div class="crumb" id="crumb"></div>
         <input id="file-input" type="file" multiple hidden>
         <button id="btn-upload" class="btn primary" type="button">上传文件</button>
+        <button id="btn-newfile" class="btn primary" type="button">新建文件</button>
         <button id="btn-mkdir" class="btn" type="button">新建文件夹</button>
         <button id="btn-refresh" class="btn" type="button">刷新</button>
       </div>
@@ -133,10 +149,28 @@
 
 <div id="toast" class="toast" hidden></div>
 
+<div id="editor-modal" class="mask" hidden>
+  <div class="editor-card">
+    <div class="editor-head">
+      <div class="title" id="editor-title">新建文件</div>
+    </div>
+    <div class="editor-body">
+      <input id="editor-name" type="text" placeholder="文件名，例如：作业说明.txt">
+      <div id="editor-hint" class="hint-inline" hidden>文件已存在，保存将覆盖其内容</div>
+      <textarea id="editor-content" placeholder="在这里输入文件内容…"></textarea>
+    </div>
+    <div class="editor-foot">
+      <button id="editor-cancel" class="btn" type="button">取消</button>
+      <button id="editor-save" class="btn primary" type="button">保存</button>
+    </div>
+  </div>
+</div>
+
 <script>
 (function () {
   'use strict';
   var state = { path: '/', perms: '', entries: [], user: '', guest: true, previewPath: '' };
+  var editor = { mode: 'create', path: '' };
   var toastTimer = null;
 
   function el(id) { return document.getElementById(id); }
@@ -275,6 +309,7 @@
     el('path').textContent = state.path;
     el('btn-mkdir').style.display = (state.path !== '/' && state.perms.indexOf('m') >= 0) ? '' : 'none';
     el('btn-upload').style.display = (state.path !== '/' && state.perms.indexOf('w') >= 0) ? '' : 'none';
+    el('btn-newfile').style.display = (state.path !== '/' && state.perms.indexOf('w') >= 0) ? '' : 'none';
     el('drop').style.display = (state.path !== '/' && state.perms.indexOf('w') >= 0) ? '' : 'none';
   }
 
@@ -285,6 +320,71 @@
     b.textContent = label;
     b.onclick = fn;
     return b;
+  }
+
+  // ---------- 新建/编辑文件（走已有 /api/upload 接口，权限位与上传一致） ----------
+
+  function hasWritePerm() { return state.path !== '/' && state.perms.indexOf('w') >= 0; }
+
+  function openEditorCreate() {
+    editor.mode = 'create';
+    editor.path = '';
+    el('editor-title').textContent = '新建文件';
+    el('editor-name').hidden = false;
+    el('editor-hint').hidden = true;
+    el('editor-name').value = '';
+    el('editor-content').value = '';
+    el('editor-modal').hidden = false;
+    el('editor-name').focus();
+  }
+
+  async function openEditorEdit(full, name) {
+    editor.mode = 'edit';
+    editor.path = full;
+    el('editor-title').textContent = '编辑 ' + name;
+    el('editor-name').hidden = true;
+    el('editor-hint').textContent = '文件已存在，保存将覆盖其内容';
+    el('editor-hint').hidden = false;
+    el('editor-content').value = '';
+    el('editor-modal').hidden = false;
+    el('editor-content').focus();
+    try {
+      var data = await api('/api/preview?path=' + encodeURIComponent(full));
+      if (data.text != null) {
+        el('editor-content').value = data.text;
+      } else {
+        el('editor-content').value = '';
+        el('editor-hint').textContent = '该文件不是文本内容，无法在线编辑';
+      }
+    } catch (e) {
+      el('editor-modal').hidden = true;
+      toast('读取失败：' + e.message, true);
+    }
+  }
+
+  async function saveEditor() {
+    if (!hasWritePerm()) { toast('当前目录没有写入权限', true); return; }
+    var content = el('editor-content').value;
+    var name;
+    if (editor.mode === 'create') {
+      name = el('editor-name').value.trim();
+      if (!name) { toast('请填写文件名', true); el('editor-name').focus(); return; }
+      var exists = state.entries.some(function (e) { return !e.dir && e.name === name; });
+      if (exists && !confirm('「' + name + '」已存在，覆盖它吗？')) return;
+    } else {
+      name = editor.path.substring(editor.path.lastIndexOf('/') + 1);
+    }
+    var blob = new Blob([content], { type: 'application/octet-stream' });
+    try {
+      await api('/api/upload?path=' + encodeURIComponent(state.path === '/' ? '/' : state.path)
+        + '&name=' + encodeURIComponent(name),
+        { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: blob });
+      el('editor-modal').hidden = true;
+      toast(editor.mode === 'create' ? ('已创建 ' + name) : ('已保存 ' + name));
+      load(state.path);
+    } catch (e) {
+      toast('保存失败：' + e.message, true);
+    }
   }
 
   // 白色矢量图标（24x24 viewBox），比文字更直观
@@ -346,6 +446,7 @@
 
       var tdAct = document.createElement('td');
       tdAct.className = 'acts';
+      if (!e.dir && perms.indexOf('w') >= 0) tdAct.appendChild(btn('编辑', function () { openEditorEdit(full, e.name); }));
       if (!e.dir && perms.indexOf('r') >= 0) tdAct.appendChild(btn('预览', function () { preview(full); }));
       if (!e.dir && perms.indexOf('r') >= 0) tdAct.appendChild(btn('下载', function () { download(full); }));
       if (perms.indexOf('f') >= 0) tdAct.appendChild(btn('改名', function () { renameEntry(full, e.name); }));
@@ -469,6 +570,11 @@
     ev.target.value = '';
   });
   el('btn-mkdir').addEventListener('click', mkdir);
+  el('btn-newfile').addEventListener('click', openEditorCreate);
+  el('editor-cancel').addEventListener('click', function () { el('editor-modal').hidden = true; });
+  el('editor-save').addEventListener('click', saveEditor);
+  el('editor-modal').addEventListener('click', function (ev) { if (ev.target === el('editor-modal')) el('editor-modal').hidden = true; });
+  el('editor-content').addEventListener('keydown', function (ev) { if (ev.key === 'Escape') el('editor-modal').hidden = true; });
   el('btn-refresh').addEventListener('click', function () { load(state.path); });
 
   var drop = el('drop');

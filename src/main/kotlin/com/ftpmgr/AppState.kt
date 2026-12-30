@@ -104,10 +104,11 @@ class AppState {
             gateway.start(c)
             running.value = true
             boundPort.value = gateway.boundPort
+            val portText = gateway.boundPorts.joinToString(" / ")
             webRunning.value = c.server.webEnabled
             webBoundPort.value = if (c.server.webEnabled) gateway.boundPort else 0
-            statusText.value = "服务运行中  端口 ${gateway.boundPort}（FTP${if (c.server.webEnabled) " + Web" else ""} 共用）"
-            addLog("服务启动成功，端口 ${gateway.boundPort}")
+            statusText.value = "服务运行中  端口 $portText（FTP${if (c.server.webEnabled) " + Web" else ""} 共用）"
+            addLog("服务启动成功，监听端口：$portText")
             showToast("服务已启动")
         } catch (e: Exception) {
             running.value = false

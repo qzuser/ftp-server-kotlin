@@ -21,14 +21,20 @@ class GatewayServer(
     private val web: WebServer,
     private val onLog: (String) -> Unit
 ) {
-    private var serverSocket: ServerSocket? = null
+    private val serverSockets = mutableListOf<ServerSocket>()
+    private val acceptThreads = mutableListOf<Thread>()
     private val running = AtomicBoolean(false)
-    private var acceptThread: Thread? = null
 
     val isRunning: Boolean get() = running.get()
-    val boundPort: Int get() = serverSocket?.localPort ?: 0
+
+    /** 主端口（config.server.port），用于状态展示与地址列表 */
+    val boundPort: Int get() = serverSockets.firstOrNull()?.localPort ?: 0
+
+    /** 当前实际监听的全部端口（主端口在前） */
+    val boundPorts: List<Int> get() = serverSockets.map { it.localPort }
+
     val dualStack: Boolean
-        get() = ((serverSocket?.localSocketAddress as? InetSocketAddress)?.address) is Inet6Address
+        get() = ((serverSockets.firstOrNull()?.localSocketAddress as? InetSocketAddress)?.address) is Inet6Address
 
     fun start(config: AppConfig) {
         if (running.get()) return
@@ -41,26 +47,50 @@ class GatewayServer(
         val ss = ServerSocket()
         ss.reuseAddress = true
         ss.bind(InetSocketAddress(bind, config.server.port))
-        serverSocket = ss
+        serverSockets.add(ss)
+        // 多端口：额外端口与主端口行为完全一致（FTP/Web 协议自动识别）
+        val extras = config.server.extraPorts
+            .filter { it in 1..65535 && it != config.server.port }
+            .distinct()
+            .take(16)
+        val opened = mutableListOf<Int>()
+        try {
+            for (p in extras) {
+                val extra = ServerSocket()
+                extra.reuseAddress = true
+                extra.bind(InetSocketAddress(bind, p))
+                serverSockets.add(extra)
+                opened.add(p)
+            }
+        } catch (e: Exception) {
+            // 任一额外端口绑定失败：关掉已开的，整体回退为只监听主端口，不让服务起不来
+            for (s in serverSockets.drop(1)) { try { s.close() } catch (_: Exception) {} }
+            serverSockets.removeAll(serverSockets.drop(1).toSet())
+            onLog("额外端口绑定失败（${e.message}），本次仅监听主端口；已尝试：${opened.joinToString()}")
+        }
         running.set(true)
         ftp.prepare(config)
         if (config.server.webEnabled) web.prepare(config) else web.updateConfig(config)
-        onLog("服务已启动，端口 ${ss.localPort}（FTP 与 HTTP${if (config.server.webEnabled) "" else " 关闭"} 共用）")
-        acceptThread = Thread({
-            while (running.get()) {
-                try {
-                    val socket = ss.accept()
-                    socket.tcpNoDelay = true
-                    Thread({ dispatch(socket) }, "gateway-${socket.port}").apply { isDaemon = true }.start()
-                } catch (_: IOException) {
-                    if (!running.get()) break
-                    try { Thread.sleep(50) } catch (_: InterruptedException) { break }
-                } catch (e: Exception) {
-                    if (running.get()) onLog("接受连接出错：${e.message}")
+        val portText = serverSockets.joinToString(" / ") { "${it.localPort}" }
+        onLog("服务已启动，监听端口 $portText（FTP 与 HTTP${if (config.server.webEnabled) "" else " 关闭"} 共用，每个端口均可进入）")
+        for (socket in serverSockets) {
+            val t = Thread({
+                while (running.get() && !socket.isClosed) {
+                    try {
+                        val s = socket.accept()
+                        s.tcpNoDelay = true
+                        Thread({ dispatch(s) }, "gateway-${s.port}").apply { isDaemon = true }.start()
+                    } catch (_: IOException) {
+                        if (!running.get()) break
+                        try { Thread.sleep(50) } catch (_: InterruptedException) { break }
+                    } catch (e: Exception) {
+                        if (running.get()) onLog("接受连接出错：${e.message}")
+                    }
                 }
-            }
-        }, "gateway-accept").apply { isDaemon = true }
-        acceptThread?.start()
+            }, "gateway-accept-${socket.localPort}").apply { isDaemon = true }
+            acceptThreads.add(t)
+            t.start()
+        }
     }
 
     private fun dispatch(socket: Socket) {
@@ -91,11 +121,11 @@ class GatewayServer(
 
     fun stop() {
         running.set(false)
-        try { serverSocket?.close() } catch (_: Exception) {}
-        serverSocket = null
+        for (s in serverSockets) { try { s.close() } catch (_: Exception) {} }
+        serverSockets.clear()
         ftp.stop()
         if (web.isRunning) web.stop()
-        try { acceptThread?.join(800) } catch (_: Exception) {}
-        acceptThread = null
+        for (t in acceptThreads) { try { t.join(800) } catch (_: Exception) {} }
+        acceptThreads.clear()
     }
 }

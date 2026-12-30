@@ -40,6 +40,8 @@ data class User(
 data class ServerSettings(
     var host: String = "0.0.0.0",
     var port: Int = 80,
+    /** 额外监听端口：与主端口同样支持 FTP/Web 协议识别，每个端口都能完整进入 */
+    var extraPorts: MutableList<Int> = mutableListOf(),
     var webEnabled: Boolean = true,
     var maxConnections: Int = 100,
     var maxPerIp: Int = 10,

@@ -393,6 +393,45 @@ object HeadlessCheck {
                 require(!gw.isRunning) { "网关停止失败" }
             }
 
+            // ---------- 多端口监听：每个额外端口都能 FTP / HTTP 进入 ----------
+            run {
+                val r = java.security.SecureRandom()
+                fun freePort(): Int {
+                    val s = java.net.ServerSocket(0)
+                    val p = s.localPort
+                    s.close()
+                    return p
+                }
+                val p1 = freePort(); val p2 = freePort()
+                val mpCfg = cfg.copy(server = cfg.server.copy(
+                    port = 0, webEnabled = true,
+                    extraPorts = mutableListOf(p1, p2, p1, 0, 99999)))
+                val mpFtp = FtpServer(onLog = { logs.add(it) }, onTransfer = { transfers.add(it) }, onSessions = {})
+                val mpWeb = WebServer(onLog = { logs.add(it) }, onTransfer = { transfers.add(it) })
+                val mp = GatewayServer(mpFtp, mpWeb, onLog = { logs.add(it) })
+                mp.start(mpCfg)
+                Thread.sleep(150)
+                require(mp.boundPorts.size == 3) { "多端口监听数量不对: ${mp.boundPorts}" }
+                require(mp.boundPorts[0] != 0 && p1 in mp.boundPorts && p2 in mp.boundPorts) { "额外端口未生效: ${mp.boundPorts}" }
+                try {
+                    for (p in listOf(p1, p2)) {
+                        FtpClient(p).use { c ->
+                            require(c.greeting.startsWith("220")) { "多端口 FTP 问候失败(端口 $p): ${c.greeting}" }
+                            require(c.cmd("USER anonymous").startsWith("230")) { "多端口 FTP 登录失败(端口 $p)" }
+                            require(String(download(c, "RETR /share/hello.txt"), Charsets.UTF_8) == "hello ftp") { "多端口 FTP 下载失败(端口 $p)" }
+                        }
+                        val w = WebClient(p)
+                        val idx = w.get("/")
+                        require(idx.statusCode() == 200 && idx.body().contains("Web 文件中心")) { "多端口 HTTP 首页失败(端口 $p)" }
+                        require(w.get("/api/list?path=/public").body().contains("pub.txt")) { "多端口 HTTP 列表失败(端口 $p)" }
+                    }
+                    // 非法端口(0/99999/重复)应被过滤，不影响服务
+                } finally {
+                    mp.stop()
+                }
+                require(!mp.isRunning) { "多端口网关停止失败" }
+            }
+
             // ---------- Everyone 停用后公共目录立即不可见，用户自己的目录不受影响 ----------
             cfg.everyone.enabled = false
             FtpClient(port).use { c ->

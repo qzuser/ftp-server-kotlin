@@ -5,6 +5,8 @@
 ## 核心特性
 
 - **单端口复用**：FTP 与 HTTP Web 文件中心共用同一端口（默认 80），网关按协议自动识别，局域网设备直接访问
+- **多端口监听**：除主端口外可配置额外端口（如 2121、8021），每个端口的 FTP 与 Web 行为完全一致，都能完整进入；设置页直接填写，或改 `config.json` 的 `server.extraPorts`
+- **网页新建文件 / 在线编辑**：Web 文件中心工具栏「＋ 新建文件」填文件名+内容直接落盘；每个文件行有「编辑」按钮在线改内容（走 `/api/upload`，权限位与上传一致）
 - **FTP 服务**：USER/PASS、PASV/EPSV 被动、PORT/EPRT 主动、LIST/MLSD/NLST、RETR/STOR/APPE/REST、DELE/RMD/MKD/RNFR/RNTO/SIZE/MDTM；虚拟目录隔离、逐目录 10 种权限、多用户、上传下载限速、会话与传输记录
 - **HTTP Web 文件中心**：浏览器直接进文件界面，未登录默认用 Everyone 公共权限；登录后按账号权限上传/下载/预览/改名/删除/建目录；点文件名弹出内容预览（文本/图片）
 - **Everyone 公共权限**：配置对所有人生效的目录与权限，与用户自身挂载同别名时用户优先
@@ -29,11 +31,12 @@ src/main/kotlin/com/ftpmgr/
   Main.kt / AppState.kt      应用入口与全局状态
   FtpServer.kt               FTP 协议服务
   WebServer.kt               HTTP Web 文件中心
-  GatewayServer.kt           单端口协议识别网关
+  GatewayServer.kt           协议识别网关（主端口 + 多端口监听）
   NativeTray.kt / Tray.kt    系统托盘（原生 Unicode / AWT 备用）
   AutoStart.kt               开机自启动
   ConfigStore.kt / Model.kt  配置持久化与数据模型
   ui/                        SaltUI 界面各页面
+launcher/Launcher.cs         单文件 EXE 的 C# 启动器源码
 src/main/resources/
   web/index.html             Web 文件中心前端
   app-icon.png / .ico        应用图标
@@ -55,12 +58,20 @@ package-exe.ps1              单文件 EXE 打包脚本
 
 配置保存在 `%APPDATA%\FTP管理器\config.json`；默认共享目录为 EXE 所在目录。
 
+## 多端口说明
+
+设置页「监听设置」里新增了「多端口」输入框（逗号分隔，最多 16 个，不能与主端口重复）。
+保存并重启服务后，每个端口都由网关同协议识别：FTP 客户端连 `ftp://IP:2121`、浏览器开
+`http://IP:2121/` 均可正常进入；任一额外端口绑定失败时自动回退为只监听主端口，不影响启动。
+自检脚本 `gradlew selftest` 覆盖了多端口场景（额外端口 FTP 问候/登录/下载 + HTTP 首页/列表）。
+
 ## 技术要点
 
 - Kotlin 2.4.20 + Compose 1.12.2 + SaltUI 3.0.0，JVM Target 21
 - JNA（Windows 原生 API）实现托盘图标与 Unicode 右键菜单，规避 AWT PopupMenu 中文乱码
 - 服务端预渲染 Web 首页（内联身份与根目录数据），刷新无空壳闪烁
 - 单文件 EXE：C# Launcher 内嵌 appimage.zip，运行时释放到临时目录，退出清理
+- 启动器通过 `FTP_MANAGER_LAUNCHER` 环境变量把"用户实际双击的 exe 路径"传给主程序（默认共享目录与开机自启动用）
 
 ## 编码注意事项
 

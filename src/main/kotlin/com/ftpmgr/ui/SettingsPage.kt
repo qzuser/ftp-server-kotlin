@@ -28,6 +28,7 @@ fun SettingsPage(state: AppState) {
     val s = state.config.value.server
     var host by remember { mutableStateOf(s.host) }
     var port by remember { mutableStateOf(s.port.toString()) }
+    var extraPorts by remember { mutableStateOf(s.extraPorts.joinToString(",")) }
     var webEnabled by remember { mutableStateOf(s.webEnabled) }
     var maxConn by remember { mutableStateOf(s.maxConnections.toString()) }
     var maxIp by remember { mutableStateOf(s.maxPerIp.toString()) }
@@ -43,20 +44,37 @@ fun SettingsPage(state: AppState) {
         val p = port.toIntOrNull()
         val ps = pStart.toIntOrNull()
         val pe = pEnd.toIntOrNull()
-        if (host.isBlank() || p == null || p !in 1..65535) {
-            err = "监听地址或端口无效"
-            false
-        } else if (ps == null || pe == null || ps < 1024 || pe > 65535 || ps > pe) {
-            err = "被动端口范围无效"
-            false
-        } else if (p in ps..pe) {
-            err = "FTP 监听端口不能位于被动端口范围内"
-            false
-        } else if ((maxConn.toIntOrNull() ?: 100) < 2 || (maxIp.toIntOrNull() ?: 10) < 1) {
-            err = "总连接数至少 2，单 IP 至少 1"
-            false
-        } else {
+        val rawExtra = extraPorts.split(",", "，", " ", ";", "；")
+            .map { it.trim() }.filter { it.isNotEmpty() }
+        val extras = rawExtra.mapNotNull { it.toIntOrNull() }
+        when {
+            host.isBlank() || p == null || p !in 1..65535 -> {
+                err = "监听地址或端口无效"; false
+            }
+            rawExtra.any { it.toIntOrNull() == null } -> {
+                err = "多端口里包含无效数字"; false
+            }
+            extras.any { it !in 1..65535 } -> {
+                err = "多端口必须在 1..65535 之间"; false
+            }
+            extras.any { it == p } -> {
+                err = "多端口不能与主端口重复"; false
+            }
+            ps == null || pe == null || ps < 1024 || pe > 65535 || ps > pe -> {
+                err = "被动端口范围无效"; false
+            }
+            p in ps..pe -> {
+                err = "FTP 监听端口不能位于被动端口范围内"; false
+            }
+            (maxConn.toIntOrNull() ?: 100) < 2 || (maxIp.toIntOrNull() ?: 10) < 1 -> {
+                err = "总连接数至少 2，单 IP 至少 1"; false
+            }
+            extras.distinct().size > 16 -> {
+                err = "多端口最多 16 个"; false
+            }
+            else -> {
             s.host = host.trim(); s.port = p
+            s.extraPorts = extras.distinct().toMutableList()
             s.webEnabled = webEnabled
             s.maxConnections = maxConn.toIntOrNull() ?: 100
             s.maxPerIp = maxIp.toIntOrNull() ?: 10
@@ -65,6 +83,7 @@ fun SettingsPage(state: AppState) {
             s.refreshMs = (refresh.toIntOrNull() ?: 1000).coerceIn(500, 60000)
             err = ""
             true
+        }
         }
     }
 
@@ -90,9 +109,11 @@ fun SettingsPage(state: AppState) {
                 Box(Modifier.weight(1f)) { FormField(port, { port = it }, "FTP 端口") }
                 Box(Modifier.weight(1f)) { FormField(publicIp, { publicIp = it }, "NAT 公网地址（可留空）") }
             }
+            Spacer(Modifier.height(10.dp))
+            FormField(extraPorts, { extraPorts = it }, "多端口（可选，逗号分隔，如 2121,8021；每个端口 FTP/Web 都能进入）")
         }
 
-        SectionCard("HTTP Web 界面", "与 FTP 共用同一个端口：浏览器打开 http://<本机内网IP>:${port.ifBlank { "2121" }} 即可；未登录默认用 Everyone 公共权限") {
+        SectionCard("HTTP Web 界面", "与 FTP 共用所有监听端口：浏览器打开 http://<本机内网IP>:$port 即可；未登录默认用 Everyone 公共权限") {
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 CheckBox(webEnabled) { webEnabled = !webEnabled }
                 Spacer(Modifier.width(8.dp))
